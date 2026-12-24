@@ -1,0 +1,57 @@
+name: ESP32 IDE Cloud Compilation
+
+on:
+  workflow_dispatch:
+    inputs:
+      sketch_path:
+        description: 'Path to sketch file'
+        required: true
+        default: 'sketch/sketch.ino'
+      fqbn:
+        description: 'ESP32 board FQBN'
+        required: true
+        default: 'esp32:esp32:esp32'
+      core_version:
+        description: 'ESP32 Arduino Core version'
+        required: false
+        default: '4.0.0'
+      libraries:
+        description: 'Space separated libraries to install'
+        required: false
+        default: ''
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 Core
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@${{ github.event.inputs.core_version }}
+
+      - name: Install Libraries
+        run: |
+          if [ -n "${{ github.event.inputs.libraries }}" ]; then
+            for lib in ${{ github.event.inputs.libraries }}; do
+              arduino-cli lib install "$lib" || true
+            done
+          fi
+
+      - name: Compile Sketch
+        run: |
+          mkdir -p build_out
+          arduino-cli compile --fqbn "${{ github.event.inputs.fqbn }}" --output-dir build_out --verbose "${{ github.event.inputs.sketch_path }}"
+
+      - name: Upload Firmware Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-firmware
+          path: build_out/*.bin
